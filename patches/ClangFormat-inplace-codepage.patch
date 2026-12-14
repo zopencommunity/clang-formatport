@@ -1,0 +1,29 @@
+diff --git a/clang/tools/clang-format/ClangFormat.cpp b/clang/tools/clang-format/ClangFormat.cpp
+index de513d942..67cbbcca0 100644
+--- a/clang/tools/clang-format/ClangFormat.cpp
++++ b/clang/tools/clang-format/ClangFormat.cpp
+@@ -408,10 +408,24 @@ static bool format(StringRef FileName, bool ErrorOnIncompleteFormat = false) {
+   }
+   // On Windows, overwriting a file with an open file mapping doesn't work,
+   // so read the whole file into memory when formatting in-place.
++#ifdef __MVS__
++  // On z/OS, read in text mode in-place as well, so that tagged files (e.g.
++  // EBCDIC code pages) are converted when read; writeToOutput() converts the
++  // result back to the code page of the file. getFileAsStream() reads the raw
++  // bytes, and writing those back fails or truncates the file. IsVolatile
++  // avoids a file mapping of the file to be overwritten.
++  ErrorOr<std::unique_ptr<MemoryBuffer>> CodeOrErr =
++      !OutputXML && Inplace
++          ? MemoryBuffer::getFile(FileName, /*IsText=*/true,
++                                  /*RequiresNullTerminator=*/true,
++                                  /*IsVolatile=*/true)
++          : MemoryBuffer::getFileOrSTDIN(FileName, /*IsText=*/true);
++#else
+   ErrorOr<std::unique_ptr<MemoryBuffer>> CodeOrErr =
+       !OutputXML && Inplace
+           ? MemoryBuffer::getFileAsStream(FileName)
+           : MemoryBuffer::getFileOrSTDIN(FileName, /*IsText=*/true);
++#endif
+   if (std::error_code EC = CodeOrErr.getError()) {
+     errs() << FileName << ": " << EC.message() << "\n";
+     return true;
